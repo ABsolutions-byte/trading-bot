@@ -1,0 +1,55 @@
+name: Trading-Bot
+
+on:
+  schedule:
+    # Jede Stunde zu Minute 28 (UTC), Montag–Freitag, deckt Winter- und Sommerzeit der US-Börse ab.
+    # Jeder Lauf überwacht ca. 57 Minuten lang jede Minute; ausserhalb der Börsenzeit endet er sofort.
+    - cron: "28 13-20 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Trockenlauf (keine Orders senden)"
+        type: boolean
+        default: false
+      minutes:
+        description: "Laufzeit in Minuten"
+        default: "57"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trading-bot
+  cancel-in-progress: false
+
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Git einrichten
+        run: |
+          git config user.name "trading-bot"
+          git config user.email "trading-bot@users.noreply.github.com"
+
+      - name: Bot laufen lassen
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BRAIN: ${{ vars.BRAIN || 'auto' }}
+          RISK_PROFILE: ${{ vars.RISK_PROFILE || 'aggressiv' }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
+        run: |
+          python -m bot.main --commit \
+            --loop-minutes "${{ github.event.inputs.minutes || '57' }}" \
+            ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
